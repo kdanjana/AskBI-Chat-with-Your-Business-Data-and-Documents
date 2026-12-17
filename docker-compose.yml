@@ -1,0 +1,45 @@
+version: '3.9'
+
+services:
+  # redis:
+  #   image: redis:7
+  #   ports:
+  #     - "6379:6379"
+
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: bi_assistant
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgresdata:/var/lib/postgresql/data
+
+  web:
+    build: .
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      # - redis
+    env_file:
+      - .env.docker
+
+  # celery_worker:
+  #   build: .
+  #   command: celery -A core worker --loglevel=info --pool=solo
+  #   volumes:
+  #     - .:/app
+  #   depends_on:
+  #     - db
+  #     - redis
+  #   env_file:
+  #     - .env.docker
+
+# volumes:
+#   postgres_data:

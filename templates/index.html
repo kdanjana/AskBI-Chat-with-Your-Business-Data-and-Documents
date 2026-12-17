@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<!-- Upload Section -->
+<div class="bg-white rounded-xl border p-6 mb-8">
+    <h2 class="text-lg font-medium text-gray-800 mb-4">Upload Document</h2>
+    <div class="flex gap-3">
+        <input type="file" id="fileInput" accept=".pdf,.docx"
+            class="flex-1 text-sm text-gray-600 border rounded-lg px-3 py-2
+                   file:mr-3 file:py-1 file:px-3 file:rounded file:border-0
+                   file:bg-gray-100 file:text-gray-700">
+        <button onclick="uploadDoc()"
+            class="bg-gray-900 text-white px-5 py-2 rounded-lg text-sm hover:bg-gray-700">
+            Upload
+        </button>
+    </div>
+    <p id="uploadStatus" class="text-sm mt-2 text-gray-500"></p>
+</div>
+
+<!-- Ask Question Section -->
+<div class="bg-white rounded-xl border p-6 mb-8">
+    <h2 class="text-lg font-medium text-gray-800 mb-4">Ask a Question</h2>
+    <div class="flex gap-3">
+        <input type="text" id="questionInput"
+            placeholder="e.g. Who are our top customers? What is our refund policy?"
+            class="flex-1 border rounded-lg px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
+            onkeypress="if(event.key==='Enter') askQuestion()">
+        <button onclick="askQuestion()" id="askBtn"
+            class="bg-gray-900 text-white px-5 py-2 rounded-lg text-sm hover:bg-gray-700">
+            Ask
+        </button>
+    </div>
+</div>
+
+<!-- Answer Section -->
+<div id="answerSection" class="hidden">
+    <div class="bg-white rounded-xl border p-6">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-lg font-medium text-gray-800">Answer</h2>
+            <span id="durationBadge" class="text-xs text-gray-400"></span>
+        </div>
+        <p id="questionDisplay" class="text-sm text-gray-500 mb-4 italic"></p>
+        <div id="answerContent" class="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap"></div>
+    </div>
+</div>
+
+<!-- Loading Section -->
+<div id="loadingSection" class="hidden">
+    <div class="bg-white rounded-xl border p-6 text-center">
+        <div class="animate-pulse">
+            <p class="text-gray-500 text-sm" id="loadingText">Running agents...</p>
+            <div class="mt-3 flex justify-center gap-2">
+                <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay:0.2s"></div>
+                <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay:0.4s"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- History Section -->
+<div id="historySection" class="mt-8 hidden">
+    <h2 class="text-lg font-medium text-gray-800 mb-4">Previous Questions</h2>
+    <div id="historyList" class="space-y-3"></div>
+</div>
+
+<script>
+let history = [];
+
+async function uploadDoc() {
+    const fileInput = document.getElementById('fileInput');
+    const statusEl  = document.getElementById('uploadStatus');
+    const file      = fileInput.files[0];
+
+    if (!file) {
+        statusEl.textContent = 'Please select a file first.';
+        return;
+    }
+
+    statusEl.textContent = 'Uploading and processing... please wait.';
+    statusEl.className = 'text-sm mt-2 text-yellow-600';
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const res  = await fetch('/api/documents/upload/', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+            statusEl.textContent = `✅ "${data.name}" uploaded and ready. You can now ask questions about it.`;
+            statusEl.className = 'text-sm mt-2 text-green-600';
+            fileInput.value = '';
+        } else {
+            statusEl.textContent = `❌ Error: ${data.error}`;
+            statusEl.className = 'text-sm mt-2 text-red-500';
+        }
+    } catch (err) {
+        statusEl.textContent = '❌ Upload failed.';
+        statusEl.className = 'text-sm mt-2 text-red-500';
+    }
+}
+
+async function askQuestion() {
+    const question = document.getElementById('questionInput').value.trim();
+    if (!question) return;
+
+    // Show loading
+    document.getElementById('answerSection').classList.add('hidden');
+    document.getElementById('loadingSection').classList.remove('hidden');
+    document.getElementById('askBtn').disabled = true;
+    document.getElementById('askBtn').textContent = 'Thinking...';
+
+    // Animate loading text
+    const loadingMessages = [
+        'Supervisor deciding where to look...',
+        'Running agents...',
+        'Querying database and documents...',
+        'Writing your answer...',
+    ];
+    let msgIndex = 0;
+    const msgInterval = setInterval(() => {
+        document.getElementById('loadingText').textContent = loadingMessages[msgIndex % loadingMessages.length];
+        msgIndex++;
+    }, 3000);
+
+    try {
+        const res  = await fetch('/api/research/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question })
+        });
+        const data = await res.json();
+
+        clearInterval(msgInterval);
+        document.getElementById('loadingSection').classList.add('hidden');
+
+        if (res.ok) {
+            // Show answer
+            document.getElementById('answerSection').classList.remove('hidden');
+            document.getElementById('questionDisplay').textContent = `Q: ${question}`;
+            document.getElementById('answerContent').textContent   = data.answer;
+            document.getElementById('durationBadge').textContent   = `${data.duration}s`;
+
+            // Add to history
+            history.unshift({ question, answer: data.answer, duration: data.duration });
+            renderHistory();
+
+            document.getElementById('questionInput').value = '';
+        } else {
+            alert(`Error: ${data.error}`);
+        }
+    } catch (err) {
+        clearInterval(msgInterval);
+        document.getElementById('loadingSection').classList.add('hidden');
+        alert('Request failed. Make sure Django is running.');
+    }
+
+    document.getElementById('askBtn').disabled    = false;
+    document.getElementById('askBtn').textContent = 'Ask';
+}
+
+function renderHistory() {
+    if (history.length === 0) return;
+
+    document.getElementById('historySection').classList.remove('hidden');
+    const list = document.getElementById('historyList');
+
+    list.innerHTML = history.map((item, i) => `
+        <div class="bg-white border rounded-lg p-4 cursor-pointer hover:border-gray-400"
+             onclick="showHistory(${i})">
+            <p class="text-sm font-medium text-gray-800">${item.question}</p>
+            <p class="text-xs text-gray-400 mt-1">${item.duration}s</p>
+        </div>
+    `).join('');
+}
+
+function showHistory(index) {
+    const item = history[index];
+    document.getElementById('answerSection').classList.remove('hidden');
+    document.getElementById('questionDisplay').textContent = `Q: ${item.question}`;
+    document.getElementById('answerContent').textContent   = item.answer;
+    document.getElementById('durationBadge').textContent   = `${item.duration}s`;
+    window.scrollTo(0, 0);
+}
+</script>
+
+{% endblock %}

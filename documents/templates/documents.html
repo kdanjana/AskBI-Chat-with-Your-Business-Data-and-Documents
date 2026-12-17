@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2 class="text-lg font-medium text-gray-800 mb-6">Uploaded Documents</h2>
+
+<div id="docList" class="space-y-3">
+    <p class="text-gray-500 text-sm">Loading...</p>
+</div>
+
+<script>
+async function loadDocs() {
+    const res = await fetch('/api/documents/');
+    const docs = await res.json();
+    const list = document.getElementById('docList');
+
+    if (docs.length === 0) {
+        list.innerHTML = '<p class="text-gray-500 text-sm">No documents uploaded yet.</p>';
+        return;
+    }
+
+    list.innerHTML = docs.map(doc => `
+        <div class="bg-white border rounded-lg px-5 py-4 flex justify-between items-center">
+            <div>
+                <p class="text-sm font-medium text-gray-800">${doc.name}</p>
+                <p class="text-xs text-gray-400 mt-1">${new Date(doc.created_at).toLocaleString()}</p>
+            </div>
+            <span class="text-xs font-medium px-3 py-1 rounded-full ${
+                doc.status === 'ready' ? 'bg-green-100 text-green-700' :
+                doc.status === 'processing' ? 'bg-yellow-100 text-yellow-700' :
+                'bg-red-100 text-red-700'
+            }">
+                ${doc.status}
+            </span>
+        </div>
+    `).join('');
+}
+
+loadDocs();
+setInterval(loadDocs, 5000); // refresh every 5 seconds to catch status changes
+</script>
+
+{% endblock %}

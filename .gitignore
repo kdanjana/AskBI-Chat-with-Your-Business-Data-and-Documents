@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.docker
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local databases and data
+postgresdata/
+db.sqlite3
+chroma_store/
+
+# Uploaded files
+media/
+
+# Editor
+.vscode/
+.idea/
+
+# OS
+.DS_Store
